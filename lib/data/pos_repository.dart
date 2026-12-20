@@ -15,15 +15,7 @@ class PosRepository {
 
   // ── App Settings ──────────────────────────────────────────────────────────────
 
-  Future<Map<String, String>> loadReceiptTemplateSettings() async {
-    final keys = {
-      'receipt.businessName',
-      'receipt.subtitle',
-      'receipt.address',
-      'receipt.phone',
-      'receipt.footerMessage',
-      'receipt.footerNote',
-    };
+  Future<Map<String, String>> loadAppSettings(Set<String> keys) async {
     final rows = await (_db.select(
       _db.appSettings,
     )..where((t) => t.key.isIn(keys))).get();
@@ -34,7 +26,7 @@ class PosRepository {
     return result;
   }
 
-  Future<void> saveReceiptTemplateSettings(Map<String, String> settings) async {
+  Future<void> saveAppSettings(Map<String, String> settings) async {
     await _db.transaction(() async {
       for (final entry in settings.entries) {
         await _db
@@ -47,6 +39,21 @@ class PosRepository {
             );
       }
     });
+  }
+
+  Future<Map<String, String>> loadReceiptTemplateSettings() {
+    return loadAppSettings({
+      'receipt.businessName',
+      'receipt.subtitle',
+      'receipt.address',
+      'receipt.phone',
+      'receipt.footerMessage',
+      'receipt.footerNote',
+    });
+  }
+
+  Future<void> saveReceiptTemplateSettings(Map<String, String> settings) {
+    return saveAppSettings(settings);
   }
 
   // ── Business Day ─────────────────────────────────────────────────────────────

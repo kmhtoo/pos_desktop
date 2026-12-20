@@ -251,5 +251,16 @@ void main() {
       expect(loaded['receipt.footerMessage'], 'Thanks!');
       expect(loaded['receipt.footerNote'], 'Visit again');
     });
+
+    test('app settings can be saved and loaded by key', () async {
+      await repository.saveAppSettings({
+        'printer.receiptHealthCheckEnabled': 'false',
+      });
+
+      final loaded = await repository.loadAppSettings({
+        'printer.receiptHealthCheckEnabled',
+      });
+      expect(loaded['printer.receiptHealthCheckEnabled'], 'false');
+    });
   });
 }
