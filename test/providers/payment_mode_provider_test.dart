@@ -445,21 +445,39 @@ void main() {
       );
     });
 
-    test('provider can toggle receipt printer health check', () {
-      final manager = PrinterManager(
-        discovery: const StaticPrinterDiscovery([]),
-        drivers: [_FakePrinterDriver()],
-      );
-      final providerWithManager = PosProvider(
-        repository: PosRepository(database),
-        printerManager: manager,
-      );
+    test(
+      'receipt printer health check preference persists on reload',
+      () async {
+        final manager = PrinterManager(
+          discovery: const StaticPrinterDiscovery([]),
+          drivers: [_FakePrinterDriver()],
+        );
+        final providerWithManager = PosProvider(
+          repository: PosRepository(database),
+          printerManager: manager,
+        );
 
-      expect(providerWithManager.receiptPrinterHealthCheckEnabled, isTrue);
-      providerWithManager.setReceiptPrinterHealthCheckEnabled(false);
-      expect(providerWithManager.receiptPrinterHealthCheckEnabled, isFalse);
-      providerWithManager.setReceiptPrinterHealthCheckEnabled(true);
-      expect(providerWithManager.receiptPrinterHealthCheckEnabled, isTrue);
-    });
+        expect(providerWithManager.receiptPrinterHealthCheckEnabled, isTrue);
+        await providerWithManager.setReceiptPrinterHealthCheckEnabled(false);
+        expect(providerWithManager.receiptPrinterHealthCheckEnabled, isFalse);
+
+        final reloadedManager = PrinterManager(
+          discovery: const StaticPrinterDiscovery([]),
+          drivers: [_FakePrinterDriver()],
+        );
+        final reloadedProvider = PosProvider(
+          repository: PosRepository(database),
+          printerManager: reloadedManager,
+        );
+        await reloadedProvider.init();
+
+        expect(reloadedProvider.receiptPrinterHealthCheckEnabled, isFalse);
+        expect(reloadedManager.receiptHealthCheckEnabled, isFalse);
+
+        await reloadedProvider.setReceiptPrinterHealthCheckEnabled(true);
+        expect(reloadedProvider.receiptPrinterHealthCheckEnabled, isTrue);
+        expect(reloadedManager.receiptHealthCheckEnabled, isTrue);
+      },
+    );
   });
 }

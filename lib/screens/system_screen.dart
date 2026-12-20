@@ -1436,7 +1436,23 @@ class _PrinterSettingsCard extends StatelessWidget {
                     activeTrackColor: const Color(
                       0xFF14B8A6,
                     ).withValues(alpha: 0.4),
-                    onChanged: provider.setReceiptPrinterHealthCheckEnabled,
+                    onChanged: (enabled) async {
+                      try {
+                        await provider.setReceiptPrinterHealthCheckEnabled(
+                          enabled,
+                        );
+                      } catch (error) {
+                        messenger.showSnackBar(
+                          SnackBar(
+                            backgroundColor: const Color(0xFFB91C1C),
+                            content: Text(
+                              'Could not save printer health-check setting: '
+                              '$error',
+                            ),
+                          ),
+                        );
+                      }
+                    },
                   ),
                 ],
               ),

@@ -31,6 +31,8 @@ class PosProvider extends ChangeNotifier {
   static const String _receiptPhoneKey = 'receipt.phone';
   static const String _receiptFooterMessageKey = 'receipt.footerMessage';
   static const String _receiptFooterNoteKey = 'receipt.footerNote';
+  static const String _receiptHealthCheckKey =
+      'printer.receiptHealthCheckEnabled';
 
   final PosRepository repository;
   final ReceiptPrinter _receiptPrinter;
@@ -44,6 +46,8 @@ class PosProvider extends ChangeNotifier {
        _receiptPrinter =
            receiptPrinter ?? printerManager ?? const NoOpReceiptPrinter() {
     if (_printerManager != null) {
+      _receiptPrinterHealthCheckEnabled =
+          _printerManager.receiptHealthCheckEnabled;
       _receiptTemplateSettings = _printerManager.receiptTemplateSettings;
     }
   }
@@ -69,6 +73,7 @@ class PosProvider extends ChangeNotifier {
   };
   List<PrinterDevice> _discoveredPrinters = [];
   bool _isDiscoveringPrinters = false;
+  bool _receiptPrinterHealthCheckEnabled = false;
   final List<SuspendedOrder> _suspendedOrders = [];
   ReceiptTemplateSettings _receiptTemplateSettings =
       const ReceiptTemplateSettings();
@@ -80,28 +85,49 @@ class PosProvider extends ChangeNotifier {
   // ── Init (loads persisted state on startup) ───────────────────────────────────
 
   Future<void> init() async {
-    final persistedTemplate = await repository.loadReceiptTemplateSettings();
+    final persistedSettings = await repository.loadAppSettings({
+      _receiptBusinessNameKey,
+      _receiptSubtitleKey,
+      _receiptAddressKey,
+      _receiptPhoneKey,
+      _receiptFooterMessageKey,
+      _receiptFooterNoteKey,
+      _receiptHealthCheckKey,
+    });
     final loadedTemplate = ReceiptTemplateSettings(
       businessName:
-          persistedTemplate[_receiptBusinessNameKey] ??
+          persistedSettings[_receiptBusinessNameKey] ??
           _receiptTemplateSettings.businessName,
       receiptSubtitle:
-          persistedTemplate[_receiptSubtitleKey] ??
+          persistedSettings[_receiptSubtitleKey] ??
           _receiptTemplateSettings.receiptSubtitle,
       businessAddress:
-          persistedTemplate[_receiptAddressKey] ??
+          persistedSettings[_receiptAddressKey] ??
           _receiptTemplateSettings.businessAddress,
       businessPhone:
-          persistedTemplate[_receiptPhoneKey] ??
+          persistedSettings[_receiptPhoneKey] ??
           _receiptTemplateSettings.businessPhone,
       footerMessage:
-          persistedTemplate[_receiptFooterMessageKey] ??
+          persistedSettings[_receiptFooterMessageKey] ??
           _receiptTemplateSettings.footerMessage,
       footerNote:
-          persistedTemplate[_receiptFooterNoteKey] ??
+          persistedSettings[_receiptFooterNoteKey] ??
           _receiptTemplateSettings.footerNote,
     );
     _setReceiptTemplate(loadedTemplate, notify: false);
+
+    final healthCheckSetting = persistedSettings[_receiptHealthCheckKey];
+    if (healthCheckSetting != null) {
+      final enabled = bool.tryParse(healthCheckSetting);
+      if (enabled == null) {
+        throw FormatException(
+          'Invalid receipt printer health-check setting: '
+          '$healthCheckSetting',
+        );
+      }
+      _receiptPrinterHealthCheckEnabled = enabled;
+      _printerManager?.setReceiptHealthCheckEnabled(enabled);
+    }
 
     _currentBusinessDay = await repository.loadActiveBusinessDay();
 
@@ -167,7 +193,7 @@ class PosProvider extends ChangeNotifier {
   bool get oneTapPaymentEnabled => _oneTapPaymentEnabled;
   bool get hasPrinterManager => _printerManager != null;
   bool get receiptPrinterHealthCheckEnabled =>
-      _printerManager?.receiptHealthCheckEnabled ?? false;
+      _receiptPrinterHealthCheckEnabled;
   bool get isDiscoveringPrinters => _isDiscoveringPrinters;
   List<PrinterDevice> get discoveredPrinters =>
       List.unmodifiable(_discoveredPrinters);
@@ -253,11 +279,23 @@ class PosProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setReceiptPrinterHealthCheckEnabled(bool enabled) {
+  Future<void> setReceiptPrinterHealthCheckEnabled(bool enabled) async {
     if (_printerManager == null) return;
-    if (_printerManager.receiptHealthCheckEnabled == enabled) return;
+    if (_receiptPrinterHealthCheckEnabled == enabled) return;
+    final previous = _receiptPrinterHealthCheckEnabled;
+    _receiptPrinterHealthCheckEnabled = enabled;
     _printerManager.setReceiptHealthCheckEnabled(enabled);
     notifyListeners();
+    try {
+      await repository.saveAppSettings({
+        _receiptHealthCheckKey: enabled.toString(),
+      });
+    } catch (error, stackTrace) {
+      _receiptPrinterHealthCheckEnabled = previous;
+      _printerManager.setReceiptHealthCheckEnabled(previous);
+      notifyListeners();
+      Error.throwWithStackTrace(error, stackTrace);
+    }
   }
 
   void setReceiptBusinessName(String value) {
